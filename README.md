@@ -1,6 +1,6 @@
 # Seldra Receipt (`@seldra-app/seldra-receipt`)
 
-Open-source MIT GitHub Action and CI/CD CLI for **Seldra: Change Evidence for Jira Cloud**.
+Source-available (`FSL-1.1-ALv2`) GitHub Action and CI/CD CLI for **Seldra: Change Evidence for Jira Cloud**.
 
 Runs 100% inside your own CI runner with **zero runtime dependencies** (Node 20+ built-in `fetch` and `node:crypto`). Seldra keeps zero external egress from Jira (**Runs on Atlassian**).
 
@@ -49,3 +49,7 @@ npx -y @seldra-app/seldra-receipt@1 --event-type PING --environment production
 npm install
 npm run check   # typecheck + vitest + esbuild dist/action.cjs & dist/cli.cjs
 ```
+
+## License
+
+Licensed under the Functional Source License, Version 1.1, ALv2 Future License (`FSL-1.1-ALv2`). See [LICENSE](./LICENSE) for full terms.
