@@ -17,7 +17,10 @@
     "README.md",
     "LICENSE"
   ],
-  "repository": "seldra-app/seldra-receipt",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/seldra-app/seldra-receipt.git"
+  },
   "keywords": [
     "seldra",
     "jira",
