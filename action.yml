@@ -1,0 +1,72 @@
+name: 'Seldra Receipt'
+description: 'Send HMAC-SHA256 signed CI/CD change evidence receipts to Seldra for Jira Cloud (zero external egress from Jira).'
+author: 'Seldra'
+branding:
+  icon: 'shield'
+  color: 'blue'
+
+inputs:
+  webhook-url:
+    description: 'Seldra Site Webhook URL (defaults to SELDRA_WEBHOOK_URL env var).'
+    required: false
+  hmac-secret:
+    description: 'Seldra Connection Key (defaults to SELDRA_HMAC_SECRET or legacy AUDIT_HMAC_SECRET env var).'
+    required: false
+  event-type:
+    description: 'Receipt event type: DEPLOY, PR_MERGED, COMMIT, TEST_RUN, or PING.'
+    required: false
+    default: 'DEPLOY'
+  environment:
+    description: 'Deployment environment name (e.g. production, staging, Preview).'
+    required: false
+    default: 'production'
+  commit-sha:
+    description: 'Target commit SHA (defaults to GITHUB_SHA or deployment.sha on deployment_status).'
+    required: false
+    default: ''
+  release-range:
+    description: 'Commit resolution mode: single (default) or auto (walks commits since previous tag or push.before for batch/promotion releases).'
+    required: false
+    default: 'single'
+  from-ref:
+    description: 'Optional base tag, branch, or commit SHA for batch release comparison (implies release-range: auto).'
+    required: false
+    default: ''
+  project-keys:
+    description: 'Optional comma-separated Jira project key allowlist (e.g. CAB,PAY).'
+    required: false
+    default: ''
+  paths:
+    description: 'Optional comma-separated glob path filters for monorepos (e.g. services/payments/**).'
+    required: false
+    default: ''
+  ci-tests-passed:
+    description: 'Override CI test status: auto (inspect checks/statuses), true, or false.'
+    required: false
+    default: 'auto'
+  issue-key:
+    description: 'Optional manual Jira issue key override (e.g. CAB-42).'
+    required: false
+    default: ''
+  poll-checks-seconds:
+    description: 'Seconds to wait for in-progress CI checks when ci-tests-passed is auto (0 to disable).'
+    required: false
+    default: '30'
+  github-token:
+    description: 'GitHub token with read permissions for contents, pull-requests, checks, and statuses.'
+    required: false
+    default: ${{ github.token }}
+  dry-run:
+    description: 'If true, print signed receipt summaries without sending HTTP requests.'
+    required: false
+    default: 'false'
+
+outputs:
+  receipts-sent:
+    description: 'Total number of signed receipts (or PINGs) accepted by Seldra.'
+  issue-keys:
+    description: 'Comma-separated list of Jira issue keys stamped in this run.'
+
+runs:
+  using: 'node20'
+  main: 'dist/action.cjs'

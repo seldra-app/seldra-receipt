@@ -1,0 +1,46 @@
+{
+  "name": "seldra-receipt",
+  "version": "1.0.0",
+  "description": "Zero-dependency GitHub Action and CI/CD CLI for sending HMAC-SHA256 signed change evidence receipts to Seldra for Jira Cloud.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "seldra-receipt": "dist/cli.cjs"
+  },
+  "files": [
+    "dist/cli.cjs",
+    "dist/action.cjs",
+    "action.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": "seldra-app/seldra-receipt",
+  "keywords": [
+    "seldra",
+    "jira",
+    "soc2",
+    "iso27001",
+    "change-management",
+    "github-action",
+    "cicd",
+    "compliance",
+    "hmac"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "rm -f dist/action.js dist/cli.js && esbuild src/action.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/action.cjs && esbuild src/cli.ts --bundle --platform=node --target=node20 --format=cjs --banner:js='#!/usr/bin/env node' --outfile=dist/cli.cjs && chmod +x dist/cli.cjs",
+    "check": "npm run typecheck && npm test && npm run build"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "esbuild": "^0.24.2",
+    "typescript": "^5.7.2",
+    "vitest": "^3.2.7"
+  },
+  "homepage": "https://seldra.app/docs/#cicd"
+}
