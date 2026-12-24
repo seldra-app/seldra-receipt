@@ -1,4 +1,4 @@
-# Seldra Receipt (`seldra-app/seldra-receipt` / `@seldra-dev/seldra-receipt`)
+# Seldra Receipt (`@seldra-app/seldra-receipt`)
 
 Open-source MIT GitHub Action and CI/CD CLI for **Seldra: Change Evidence for Jira Cloud**.
 
@@ -10,7 +10,7 @@ Runs 100% inside your own CI runner with **zero runtime dependencies** (Node 20+
 2. **Batch / Tag / Weekly releases** (`release-range: auto` walks `prevTag...HEAD` and attributes each ticket's originating PR)
 3. **Promotion branches (`staging` -> `prod` / GitFlow)** (`release-range: auto` walks `before...after` and attributes feature PR approvals & bypasses)
 4. **Vercel, Render, Heroku, Netlify** (`on: deployment_status:` — ignores preview/staging environments automatically)
-5. **Monorepos & GitLab / Bitbucket / ArgoCD / Jenkins** (`project-keys`, `paths`, and `npx -y @seldra-dev/seldra-receipt@1`)
+5. **Monorepos & GitLab / Bitbucket / ArgoCD / Jenkins** (`project-keys`, `paths`, and `npx -y @seldra-app/seldra-receipt@1`)
 
 ## Quick Start (GitHub Actions)
 
@@ -30,7 +30,7 @@ Runs 100% inside your own CI runner with **zero runtime dependencies** (Node 20+
 ## Quick Start (GitLab / Bitbucket / ArgoCD CLI)
 
 ```bash
-npx -y @seldra-dev/seldra-receipt@1 \
+npx -y @seldra-app/seldra-receipt@1 \
   --provider gitlab \
   --event-type DEPLOY \
   --environment production \
@@ -40,7 +40,7 @@ npx -y @seldra-dev/seldra-receipt@1 \
 ## Zero-Ledger Connection Test (`PING`)
 
 ```bash
-npx -y @seldra-dev/seldra-receipt@1 --event-type PING --environment production
+npx -y @seldra-app/seldra-receipt@1 --event-type PING --environment production
 ```
 
 ## Development

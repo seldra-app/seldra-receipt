@@ -1,5 +1,5 @@
 {
-  "name": "@seldra-dev/seldra-receipt",
+  "name": "@seldra-app/seldra-receipt",
   "version": "1.0.0",
   "description": "Zero-dependency GitHub Action and CI/CD CLI for sending HMAC-SHA256 signed change evidence receipts to Seldra for Jira Cloud.",
   "license": "MIT",
