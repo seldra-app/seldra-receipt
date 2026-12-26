@@ -52,6 +52,7 @@ export interface RunOptions {
   paths: string[];
   ciTestsPassed: CiTestOverride;
   issueKey?: string;
+  githubToken?: string;
   pollChecksSeconds: number;
   dryRun: boolean;
   maxKeysPerRun?: number;

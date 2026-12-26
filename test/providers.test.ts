@@ -428,4 +428,115 @@ describe('GitHub provider (single, batch/tag, monorepo, polling)', () => {
     expect(warnings.some((w) => w.includes('BITBUCKET_READ_TOKEN'))).toBe(true);
     expect(sentPayloads[0]!.admin_bypass_used).toBe(false);
   });
+
+  it('authenticates GitHub API calls via INPUT_GITHUB-TOKEN (GitHub Actions hyphenated input env) and options.githubToken', async () => {
+    const seenAuthHeaders: Array<string | null> = [];
+    const sentPayloads: CiReceiptPayload[] = [];
+    const mockFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url === 'http://localhost:9999/webhook') {
+        sentPayloads.push(JSON.parse(String(init?.body ?? '{}')) as CiReceiptPayload);
+        return jsonRes({ status: 'accepted' }, 202);
+      }
+      const headers = new Headers(init?.headers);
+      seenAuthHeaders.push(headers.get('Authorization'));
+      if (url.includes('/commits/sha-priv/pulls')) {
+        return jsonRes([
+          {
+            number: 1,
+            title: 'E2E-6: Test private repo auth',
+            html_url: 'https://example.test/pr/1',
+            merged_at: '2026-12-26T10:00:00Z',
+            user: { login: 'dev', type: 'User' },
+            head: { ref: 'feat/E2E-6-test', sha: 'pr1-head' },
+          },
+        ]);
+      }
+      if (url.includes('/commits/sha-priv') && !url.includes('check-runs') && !url.includes('status')) {
+        return jsonRes({
+          sha: 'sha-priv',
+          commit: { message: 'E2E-6: Test private repo auth', author: { email: 'dev@acme.com' } },
+        });
+      }
+      if (url.includes('/pulls/1/reviews')) {
+        return jsonRes([
+          { state: 'APPROVED', commit_id: 'pr1-head', user: { login: 'reviewer', type: 'User' } },
+        ]);
+      }
+      if (url.includes('/check-runs')) {
+        return jsonRes({ check_runs: [{ name: 'ci', status: 'completed', conclusion: 'success' }] });
+      }
+      return jsonRes({}, 404);
+    }) as unknown as typeof fetch;
+
+    const summary = await runSendReceipt({
+      provider: 'github',
+      webhookUrl: 'http://localhost:9999/webhook',
+      hmacSecret: 'secret-value-at-least-32-chars-long',
+      eventType: 'DEPLOY',
+      environment: 'production',
+      releaseRange: 'single',
+      projectKeys: [],
+      paths: [],
+      ciTestsPassed: 'auto',
+      pollChecksSeconds: 0,
+      dryRun: false,
+      env: {
+        GITHUB_REPOSITORY: 'acme/private-sandbox',
+        GITHUB_SHA: 'sha-priv',
+        'INPUT_GITHUB-TOKEN': 'ghs_hyphenated_action_input',
+      },
+      fetchFn: mockFetch,
+      sleepFn: async () => {},
+      nowFn: () => new Date('2026-12-26T12:00:00.000Z'),
+      logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+
+    expect(summary.issueKeys).toEqual(['E2E-6']);
+    expect(seenAuthHeaders.length).toBeGreaterThan(0);
+    expect(seenAuthHeaders.every((h) => h === 'Bearer ghs_hyphenated_action_input')).toBe(true);
+    expect(sentPayloads[0]!.pr_approver_count).toBe(1);
+    expect(sentPayloads[0]!.ci_tests_passed).toBe(true);
+  });
+
+  it('warns clearly on GitHub HTTP 404 (private repo missing token/permissions) instead of fabricating bypasses', async () => {
+    const warnings: string[] = [];
+    const sentPayloads: CiReceiptPayload[] = [];
+    const mockFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url === 'http://localhost:9999/webhook') {
+        sentPayloads.push(JSON.parse(String(init?.body ?? '{}')) as CiReceiptPayload);
+        return jsonRes({ status: 'accepted' }, 202);
+      }
+      return jsonRes({ message: 'Not Found' }, 404);
+    }) as unknown as typeof fetch;
+
+    const summary = await runSendReceipt({
+      provider: 'github',
+      webhookUrl: 'http://localhost:9999/webhook',
+      hmacSecret: 'secret-value-at-least-32-chars-long',
+      eventType: 'DEPLOY',
+      environment: 'production',
+      releaseRange: 'single',
+      issueKey: 'E2E-6',
+      projectKeys: [],
+      paths: [],
+      ciTestsPassed: 'true',
+      pollChecksSeconds: 0,
+      dryRun: false,
+      env: {
+        GITHUB_REPOSITORY: 'acme/private-sandbox',
+        GITHUB_SHA: 'sha-404',
+      },
+      fetchFn: mockFetch,
+      sleepFn: async () => {},
+      nowFn: () => new Date('2026-12-26T12:00:00.000Z'),
+      logger: { info: () => {}, warn: (m) => warnings.push(m), error: () => {} },
+    });
+
+    expect(summary.issueKeys).toEqual(['E2E-6']);
+    expect(warnings.some((w) => w.includes('HTTP 404') && w.includes('contents: read'))).toBe(true);
+    expect(warnings.some((w) => w.includes('HTTP 404') && w.includes('pull-requests: read'))).toBe(true);
+    expect(sentPayloads[0]!.admin_bypass_used).toBe(false);
+  });
 });

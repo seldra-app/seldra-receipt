@@ -449,7 +449,7 @@ async function resolveGithubEvidence(options) {
   if (!headSha) {
     throw new Error("Commit SHA is required (GITHUB_SHA, deployment.sha, or --commit-sha).");
   }
-  const token = env.GITHUB_TOKEN || env.INPUT_GITHUB_TOKEN || "";
+  const token = options.githubToken || env.GITHUB_TOKEN || env["INPUT_GITHUB-TOKEN"] || env.INPUT_GITHUB_TOKEN || "";
   const apiBase = (env.GITHUB_API_URL || "https://api.github.com").replace(/\/+$/, "");
   const gh = async (path) => {
     const headers = {
@@ -510,6 +510,11 @@ async function resolveGithubEvidence(options) {
   }
   if (commits.length === 0) {
     const single = await gh(`/repos/${repo}/commits/${headSha}`);
+    if (!single.ok) {
+      log.warn(
+        `GitHub API returned HTTP ${single.status} reading commit ${headSha} in ${repo}. Ensure github-token is set and workflow permissions include "contents: read".`
+      );
+    }
     commits = [single.data ?? { sha: headSha }];
   }
   const prGroups = /* @__PURE__ */ new Map();
@@ -518,10 +523,10 @@ async function resolveGithubEvidence(options) {
   for (const c of commits) {
     const pullsRes = await gh(`/repos/${repo}/commits/${c.sha}/pulls`);
     if (!pullsRes.ok) {
-      if ((pullsRes.status === 401 || pullsRes.status === 403) && !warnedPullsAuth) {
+      if ((pullsRes.status === 401 || pullsRes.status === 403 || pullsRes.status === 404) && !warnedPullsAuth) {
         warnedPullsAuth = true;
         log.warn(
-          `GitHub API returned HTTP ${pullsRes.status} reading pull requests. Ensure workflow permissions include "pull-requests: read".`
+          `GitHub API returned HTTP ${pullsRes.status} reading pull requests in ${repo}. Ensure workflow permissions include "contents: read" and "pull-requests: read".`
         );
       }
       orphanCommits.push(c);

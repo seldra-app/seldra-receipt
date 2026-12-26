@@ -66,6 +66,7 @@ async function main(): Promise<void> {
     paths: parseCsvList(getInput('paths')),
     ciTestsPassed: parseCiOverride(getInput('ci-tests-passed')),
     issueKey: getInput('issue-key') || undefined,
+    githubToken: getInput('github-token') || undefined,
     pollChecksSeconds,
     dryRun: getInput('dry-run').toLowerCase() === 'true',
   });
