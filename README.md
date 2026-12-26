@@ -37,14 +37,13 @@ npx -y @seldra-app/seldra-receipt@1 \
   --release-range auto
 ```
 
-### Provider Read-Only Tokens (GitLab & Bitbucket)
+### Read-Only Token (GitLab & Bitbucket)
 
-Unlike GitHub Actions (where the built-in `GITHUB_TOKEN` already grants `pull-requests: read` and `checks: read`), GitLab's default `CI_JOB_TOKEN` returns `401/403` on MR approvals, commit-compare, and pipeline-job APIs, and Bitbucket Pipelines does not inject a read API token automatically.
+GitHub gives Seldra read access automatically, while GitLab and Bitbucket restrict their default pipeline tokens. Your token **never leaves your CI runner**—it is never sent to Seldra or Jira.
 
-* **GitLab:** Set `GITLAB_READ_TOKEN` (Project or Personal Access Token with `read_api` scope).
-* **Bitbucket:** Set `BITBUCKET_READ_TOKEN` (read-only Repository Access Token with repository and pull-request read access).
-* **Without a read token:** `PING` works normally and `DEPLOY` will not crash your pipeline, but Seldra degrades to single-commit metadata only—it cannot read MR/PR approvals, pipeline test results (unless `--ci-tests-passed true` is passed), `--release-range auto` batch ranges, or direct-push bypasses (`R8`).
-* **Zero Seldra egress:** The read token stays 100% inside your CI runner and is never sent to Seldra or Jira.
+* **GitLab:** Add `GITLAB_READ_TOKEN` (`read_api` scope).
+* **Bitbucket:** Add `BITBUCKET_READ_TOKEN` (read-only repository & PR access).
+* **If skipped:** `PING` works and deploys never fail, but Seldra only reads the latest commit (no MR/PR approvals, CI results, bypasses, or batch ranges).
 
 ## Zero-Ledger Connection Test (`PING`)
 
