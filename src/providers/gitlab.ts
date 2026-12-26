@@ -76,7 +76,7 @@ export async function resolveGitlabEvidence(options: RunOptions): Promise<Resolv
   if (options.ciTestsPassed === 'auto' && env.CI_PIPELINE_ID) {
     const jobsRes = await gl<GlJob[]>(`/projects/${projectId}/pipelines/${env.CI_PIPELINE_ID}/jobs?per_page=100`);
     const testJobs = (jobsRes.data ?? []).filter(
-      (j) => !/seldra/i.test(j.name ?? '') && ['test', 'build', 'verify', 'check'].includes((j.stage ?? '').toLowerCase()),
+      (j) => !/seldra/i.test(j.name ?? '') && /(test|build|verify|check|lint|qa|ci)/i.test(j.stage ?? ''),
     );
     ciTestsPassed = testJobs.length > 0 && testJobs.every((j) => j.status === 'success');
   }
@@ -188,7 +188,8 @@ export async function resolveGitlabEvidence(options: RunOptions): Promise<Resolv
       prAuthorEmailHash: hashAuthorEmail(c.author_email),
       prApproverCount: 0,
       ciTestsPassed,
-      adminBypassUsed: !warnedAuth,
+      adminBypassUsed:
+        !warnedAuth && (options.eventType === 'DEPLOY' || options.eventType === 'PR_MERGED'),
       eventTsUtc: options.eventType === 'COMMIT' ? toIsoUtc(c.committed_date, now) : now.toISOString(),
       textSources: [
         options.issueKey ?? '',

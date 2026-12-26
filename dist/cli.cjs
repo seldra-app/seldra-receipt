@@ -278,7 +278,7 @@ async function resolveBitbucketEvidence(options) {
       prAuthorEmailHash: hashAuthorEmail(extractEmailFromGitAuthor(c.author?.raw)),
       prApproverCount,
       ciTestsPassed,
-      adminBypassUsed: !warnedAuth && !pr,
+      adminBypassUsed: !warnedAuth && !pr && (options.eventType === "DEPLOY" || options.eventType === "PR_MERGED"),
       eventTsUtc: options.eventType === "COMMIT" ? toIsoUtc(c.date, now) : now.toISOString(),
       textSources: [
         options.issueKey ?? "",
@@ -322,14 +322,14 @@ async function resolveGenericEvidence(options) {
   }
   const ciTestsPassed = options.ciTestsPassed === "true";
   const useRange = options.releaseRange === "auto" || Boolean(options.fromRef);
-  let rangeSpec = `${headSha}~1..${headSha}`;
+  let logArgs = ["log", "-n", "1", headSha, "--pretty=format:%H%x1f%ae%x1f%cI%x1f%B%x1e"];
   if (useRange) {
     const baseRef = options.fromRef?.trim() || runGit(["describe", "--tags", "--abbrev=0", `${headSha}^`]) || "";
     if (baseRef) {
-      rangeSpec = `${baseRef}..${headSha}`;
+      logArgs = ["log", `${baseRef}..${headSha}`, "--pretty=format:%H%x1f%ae%x1f%cI%x1f%B%x1e"];
     }
   }
-  const rawLog = runGit(["log", rangeSpec, "--pretty=format:%H%x1f%ae%x1f%cI%x1f%B%x1e"]);
+  const rawLog = runGit(logArgs);
   if (rawLog) {
     const entries = rawLog.split("").map((block) => block.trim()).filter((block) => block.length > 0);
     if (entries.length > 0) {
@@ -633,8 +633,8 @@ async function resolveGithubEvidence(options) {
       prAuthorEmailHash: hashAuthorEmail(commitDetail.commit?.author?.email),
       prApproverCount: 0,
       ciTestsPassed,
-      // Do not fabricate an admin bypass if API auth failed with 401/403
-      adminBypassUsed: !warnedPullsAuth,
+      // Only flag direct-push admin bypass on DEPLOY or PR_MERGED (never on feature-branch COMMIT / TEST_RUN or auth failure)
+      adminBypassUsed: !warnedPullsAuth && (options.eventType === "DEPLOY" || options.eventType === "PR_MERGED"),
       eventTsUtc,
       textSources: [
         options.issueKey ?? "",
@@ -683,7 +683,7 @@ async function resolveGitlabEvidence(options) {
   if (options.ciTestsPassed === "auto" && env.CI_PIPELINE_ID) {
     const jobsRes = await gl(`/projects/${projectId}/pipelines/${env.CI_PIPELINE_ID}/jobs?per_page=100`);
     const testJobs = (jobsRes.data ?? []).filter(
-      (j) => !/seldra/i.test(j.name ?? "") && ["test", "build", "verify", "check"].includes((j.stage ?? "").toLowerCase())
+      (j) => !/seldra/i.test(j.name ?? "") && /(test|build|verify|check|lint|qa|ci)/i.test(j.stage ?? "")
     );
     ciTestsPassed = testJobs.length > 0 && testJobs.every((j) => j.status === "success");
   }
@@ -777,7 +777,7 @@ async function resolveGitlabEvidence(options) {
       prAuthorEmailHash: hashAuthorEmail(c.author_email),
       prApproverCount: 0,
       ciTestsPassed,
-      adminBypassUsed: !warnedAuth,
+      adminBypassUsed: !warnedAuth && (options.eventType === "DEPLOY" || options.eventType === "PR_MERGED"),
       eventTsUtc: options.eventType === "COMMIT" ? toIsoUtc(c.committed_date, now) : now.toISOString(),
       textSources: [
         options.issueKey ?? "",

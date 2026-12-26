@@ -539,4 +539,123 @@ describe('GitHub provider (single, batch/tag, monorepo, polling)', () => {
     expect(warnings.some((w) => w.includes('HTTP 404') && w.includes('pull-requests: read'))).toBe(true);
     expect(sentPayloads[0]!.admin_bypass_used).toBe(false);
   });
+
+  it('does not flag admin_bypass_used on orphan COMMIT events before a PR exists', async () => {
+    const sentPayloads: CiReceiptPayload[] = [];
+    const mockFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url === 'http://localhost:9999/webhook') {
+        sentPayloads.push(JSON.parse(String(init?.body ?? '{}')) as CiReceiptPayload);
+        return jsonRes({ status: 'accepted' }, 202);
+      }
+      if (url.includes('/commits/sha-wip/pulls')) {
+        return jsonRes([]);
+      }
+      if (url.includes('/commits/sha-wip') && !url.includes('check-runs') && !url.includes('status')) {
+        return jsonRes({
+          sha: 'sha-wip',
+          commit: { message: 'E2E-7: Follow-up commit after approval', author: { email: 'dev@acme.com' } },
+        });
+      }
+      if (url.includes('/check-runs')) return jsonRes({ check_runs: [] });
+      if (url.includes('/status')) return jsonRes({ state: 'pending', total_count: 0 });
+      return jsonRes({}, 404);
+    }) as unknown as typeof fetch;
+
+    const summary = await runSendReceipt({
+      provider: 'github',
+      webhookUrl: 'http://localhost:9999/webhook',
+      hmacSecret: 'secret-value-at-least-32-chars-long',
+      eventType: 'COMMIT',
+      environment: 'staging',
+      releaseRange: 'single',
+      projectKeys: [],
+      paths: [],
+      ciTestsPassed: 'auto',
+      pollChecksSeconds: 0,
+      dryRun: false,
+      env: {
+        GITHUB_REPOSITORY: 'acme/app',
+        GITHUB_SHA: 'sha-wip',
+        GITHUB_TOKEN: 'ghs_test',
+      },
+      fetchFn: mockFetch,
+      sleepFn: async () => {},
+      nowFn: () => new Date('2026-12-26T12:00:00.000Z'),
+      logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+
+    expect(summary.issueKeys).toEqual(['E2E-7']);
+    expect(sentPayloads[0]!.event_type).toBe('COMMIT');
+    expect(sentPayloads[0]!.admin_bypass_used).toBe(false);
+  });
+
+  it('recognizes broader GitLab CI test stage names such as unit-test and lint', async () => {
+    const sentPayloads: CiReceiptPayload[] = [];
+    const mockFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url === 'http://localhost:9999/webhook') {
+        sentPayloads.push(JSON.parse(String(init?.body ?? '{}')) as CiReceiptPayload);
+        return jsonRes({ status: 'accepted' }, 202);
+      }
+      if (url.includes('/pipelines/99/jobs')) {
+        return jsonRes([
+          { name: 'jest', stage: 'unit-test', status: 'success' },
+          { name: 'eslint', stage: 'lint', status: 'success' },
+          { name: 'send_seldra_receipt', stage: 'deploy', status: 'running' },
+        ]);
+      }
+      if (url.includes('/approvals')) {
+        return jsonRes({ approved_by: [{ user: { id: 2, bot: false } }] });
+      }
+      if (url.includes('/repository/commits/') && url.includes('/merge_requests')) {
+        return jsonRes([
+          {
+            iid: 5,
+            title: 'E2E-8: GitLab CI test',
+            source_branch: 'feat/E2E-8',
+            web_url: 'https://example.test/gl/mr/5',
+            state: 'merged',
+            merged_at: '2026-12-26T11:00:00Z',
+            author: { id: 1, bot: false },
+          },
+        ]);
+      }
+      if (url.includes('/approvals')) {
+        return jsonRes({ approved_by: [{ user: { id: 2, bot: false } }] });
+      }
+      return jsonRes({}, 404);
+    }) as unknown as typeof fetch;
+
+    const summary = await runSendReceipt({
+      provider: 'gitlab',
+      webhookUrl: 'http://localhost:9999/webhook',
+      hmacSecret: 'secret-value-at-least-32-chars-long',
+      eventType: 'DEPLOY',
+      environment: 'production',
+      releaseRange: 'single',
+      projectKeys: [],
+      paths: [],
+      ciTestsPassed: 'auto',
+      pollChecksSeconds: 0,
+      dryRun: false,
+      env: {
+        CI_API_V4_URL: 'http://gitlab.local/api/v4',
+        CI_PROJECT_ID: '42',
+        CI_PROJECT_PATH: 'acme/service',
+        CI_PIPELINE_ID: '99',
+        CI_COMMIT_SHA: 'gl-sha-1',
+        CI_COMMIT_MESSAGE: 'E2E-8: GitLab CI test',
+        GITLAB_READ_TOKEN: 'glpat-read',
+      },
+      fetchFn: mockFetch,
+      nowFn: () => new Date('2026-12-26T12:00:00.000Z'),
+      logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+
+    expect(summary.issueKeys).toEqual(['E2E-8']);
+    expect(sentPayloads[0]!.ci_tests_passed).toBe(true);
+    expect(sentPayloads[0]!.pr_approver_count).toBe(1);
+    expect(sentPayloads[0]!.admin_bypass_used).toBe(false);
+  });
 });

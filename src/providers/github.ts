@@ -387,8 +387,9 @@ export async function resolveGithubEvidence(options: RunOptions): Promise<Resolv
       prAuthorEmailHash: hashAuthorEmail(commitDetail.commit?.author?.email),
       prApproverCount: 0,
       ciTestsPassed,
-      // Do not fabricate an admin bypass if API auth failed with 401/403
-      adminBypassUsed: !warnedPullsAuth,
+      // Only flag direct-push admin bypass on DEPLOY or PR_MERGED (never on feature-branch COMMIT / TEST_RUN or auth failure)
+      adminBypassUsed:
+        !warnedPullsAuth && (options.eventType === 'DEPLOY' || options.eventType === 'PR_MERGED'),
       eventTsUtc,
       textSources: [
         options.issueKey ?? '',

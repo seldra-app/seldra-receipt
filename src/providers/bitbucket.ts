@@ -130,7 +130,8 @@ export async function resolveBitbucketEvidence(options: RunOptions): Promise<Res
       prAuthorEmailHash: hashAuthorEmail(extractEmailFromGitAuthor(c.author?.raw)),
       prApproverCount,
       ciTestsPassed,
-      adminBypassUsed: !warnedAuth && !pr,
+      adminBypassUsed:
+        !warnedAuth && !pr && (options.eventType === 'DEPLOY' || options.eventType === 'PR_MERGED'),
       eventTsUtc: options.eventType === 'COMMIT' ? toIsoUtc(c.date, now) : now.toISOString(),
       textSources: [
         options.issueKey ?? '',

@@ -41,18 +41,18 @@ export async function resolveGenericEvidence(options: RunOptions): Promise<Resol
   const ciTestsPassed = options.ciTestsPassed === 'true';
 
   const useRange = options.releaseRange === 'auto' || Boolean(options.fromRef);
-  let rangeSpec = `${headSha}~1..${headSha}`;
+  let logArgs: string[] = ['log', '-n', '1', headSha, '--pretty=format:%H%x1f%ae%x1f%cI%x1f%B%x1e'];
   if (useRange) {
     const baseRef =
       options.fromRef?.trim() ||
       runGit(['describe', '--tags', '--abbrev=0', `${headSha}^`]) ||
       '';
     if (baseRef) {
-      rangeSpec = `${baseRef}..${headSha}`;
+      logArgs = ['log', `${baseRef}..${headSha}`, '--pretty=format:%H%x1f%ae%x1f%cI%x1f%B%x1e'];
     }
   }
 
-  const rawLog = runGit(['log', rangeSpec, '--pretty=format:%H%x1f%ae%x1f%cI%x1f%B%x1e']);
+  const rawLog = runGit(logArgs);
   if (rawLog) {
     const entries = rawLog
       .split('\x1e')
