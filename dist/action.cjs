@@ -154,7 +154,9 @@ async function postSignedPayload(options) {
   const fetchImpl = options.fetchFn ?? fetch;
   const sleepImpl = options.sleepFn ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   let lastError = null;
-  for (let attempt = 1; attempt <= 2; attempt += 1) {
+  const maxAttempts = 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    let retryDelayMs = 1e3 * attempt;
     try {
       const res = await fetchImpl(options.webhookUrl, {
         method: "POST",
@@ -169,21 +171,35 @@ async function postSignedPayload(options) {
       if (res.ok) {
         return { accepted: true, statusCode: res.status, dryRun: false };
       }
-      if (res.status >= 400 && res.status < 500) {
+      if (res.status === 429) {
+        const retryAfterRaw = res.headers?.get?.("retry-after") ?? "";
+        const retryAfterSec = Number.parseFloat(retryAfterRaw);
+        if (Number.isFinite(retryAfterSec) && retryAfterSec > 0) {
+          retryDelayMs = Math.min(15e3, Math.ceil(retryAfterSec * 1e3));
+        } else {
+          const resetRaw = res.headers?.get?.("x-ratelimit-reset") ?? "";
+          const resetEpochSec = Number.parseFloat(resetRaw);
+          if (Number.isFinite(resetEpochSec) && resetEpochSec > timestampSec) {
+            retryDelayMs = Math.min(15e3, Math.max(1e3, Math.ceil((resetEpochSec - timestampSec) * 1e3)));
+          }
+        }
+        lastError = new Error("Seldra webhook rate limited (HTTP 429)");
+      } else if (res.status >= 400 && res.status < 500) {
         const errText = await res.text().catch(() => "");
         throw new Error(
           `Seldra webhook rejected payload with HTTP ${res.status}${errText ? `: ${errText.slice(0, 120)}` : ""}`
         );
+      } else {
+        lastError = new Error(`Seldra webhook returned HTTP ${res.status}`);
       }
-      lastError = new Error(`Seldra webhook returned HTTP ${res.status}`);
     } catch (err) {
       if (err instanceof Error && err.message.startsWith("Seldra webhook rejected payload")) {
         throw err;
       }
       lastError = err instanceof Error ? err : new Error(String(err));
     }
-    if (attempt < 2) {
-      await sleepImpl(1e3);
+    if (attempt < maxAttempts) {
+      await sleepImpl(retryDelayMs);
     }
   }
   throw lastError ?? new Error("Failed to post signed payload to Seldra webhook");

@@ -97,4 +97,65 @@ describe('signing & PING', () => {
     ).rejects.toThrow(/HTTP 401/);
     expect(authFailFetch).toHaveBeenCalledTimes(1);
   });
+
+  it('retries HTTP 429 rate-limited responses honoring Retry-After and fails fast on 403', async () => {
+    let calls = 0;
+    const sleeps: number[] = [];
+    const mockFetch = (async () => {
+      calls += 1;
+      if (calls === 1) {
+        return new Response('rate limited', { status: 429, headers: { 'Retry-After': '2' } });
+      }
+      return new Response(JSON.stringify({ status: 'accepted' }), { status: 202 });
+    }) as unknown as typeof fetch;
+
+    const summary = await runSendReceipt({
+      provider: 'generic',
+      webhookUrl: 'http://localhost:9999/webhook',
+      hmacSecret: 'secret-value-at-least-32-chars-long',
+      eventType: 'PING',
+      environment: 'production',
+      releaseRange: 'single',
+      projectKeys: [],
+      paths: [],
+      ciTestsPassed: 'auto',
+      pollChecksSeconds: 0,
+      dryRun: false,
+      fetchFn: mockFetch,
+      sleepFn: async (ms) => {
+        sleeps.push(ms);
+      },
+      logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+
+    expect(calls).toBe(2);
+    expect(sleeps).toEqual([2000]);
+    expect(summary.receiptsSent).toBe(1);
+
+    let forbiddenCalls = 0;
+    const forbiddenFetch = (async () => {
+      forbiddenCalls += 1;
+      return new Response('{"error":"license_inactive"}', { status: 403 });
+    }) as unknown as typeof fetch;
+
+    await expect(
+      runSendReceipt({
+        provider: 'generic',
+        webhookUrl: 'http://localhost:9999/webhook',
+        hmacSecret: 'secret-value-at-least-32-chars-long',
+        eventType: 'PING',
+        environment: 'production',
+        releaseRange: 'single',
+        projectKeys: [],
+        paths: [],
+        ciTestsPassed: 'auto',
+        pollChecksSeconds: 0,
+        dryRun: false,
+        fetchFn: forbiddenFetch,
+        sleepFn: async () => {},
+        logger: { info: () => {}, warn: () => {}, error: () => {} },
+      }),
+    ).rejects.toThrow(/HTTP 403/);
+    expect(forbiddenCalls).toBe(1);
+  });
 });
