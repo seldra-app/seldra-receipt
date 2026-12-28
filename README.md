@@ -37,12 +37,24 @@ npx -y @seldra-app/seldra-receipt@1 \
   --release-range auto
 ```
 
+### How Seldra Links Deploys to Jira Tickets
+
+You do **not** have to rely only on PR titles or commit headers. Seldra automatically extracts every unique **uppercase** Jira issue key (e.g. `PAY-42`, not `pay-42`) from all 5 sources:
+
+1. **PR / MR title** (e.g. `PAY-42: Increase webhook timeout`)
+2. **Branch name** (e.g. `feat/PAY-42-webhook-timeout`)
+3. **PR / MR description / body** (e.g. `Closes PAY-42`)
+4. **Any commit message** in the PR or release range (subject or body)
+5. **Explicit override** via `issue-key: PAY-42` (GitHub Action) or `--issue-key PAY-42` (CLI)
+
+False positives like `SHA-256`, `UTF-8`, and `ISO-27001` are ignored automatically.
+
 ### Read-Only Token (GitLab & Bitbucket)
 
-GitHub gives Seldra read access automatically, while GitLab and Bitbucket restrict their default pipeline tokens. Your token **never leaves your CI runner**—it is never sent to Seldra or Jira.
+GitHub gives Seldra read access automatically via its built-in `GITHUB_TOKEN`, while GitLab and Bitbucket restrict their default pipeline tokens. Your token **never leaves your CI runner**—it is never sent to Seldra or Jira.
 
-* **GitLab:** Add `GITLAB_READ_TOKEN` (`read_api` scope).
-* **Bitbucket:** Add `BITBUCKET_READ_TOKEN` (read-only repository & PR access).
+* **GitLab:** Add `GITLAB_READ_TOKEN` with `read_api` scope. **Important:** If creating a **Project Access Token**, change the Role from GitLab's default **Guest** to **Reporter** (Guest returns HTTP `403` on private repos). In **Settings → CI/CD → Variables**, keep **Type = Variable** and check **Masked** (uncheck **Protect variable** if deploying from non-protected branches).
+* **Bitbucket:** Add `BITBUCKET_READ_TOKEN` (read-only Repositories: Read & Pull requests: Read).
 * **If skipped:** `PING` works and deploys never fail, but Seldra only reads the latest commit (no MR/PR approvals, CI results, bypasses, or batch ranges).
 
 ## Zero-Ledger Connection Test (`PING`)

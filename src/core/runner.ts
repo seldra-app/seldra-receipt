@@ -128,10 +128,14 @@ export async function runSendReceipt(options: RunOptions): Promise<RunSummary> {
       continue;
     }
 
-    const keys = extractJiraKeys(ev.textSources, {
-      projectKeys: options.projectKeys,
-      maxKeys: maxKeys - receiptByKey.size,
-    });
+    const explicitKeySource = options.issueKey ? options.issueKey.trim().toUpperCase() : '';
+    const keys = extractJiraKeys(
+      explicitKeySource ? [explicitKeySource, ...ev.textSources] : ev.textSources,
+      {
+        projectKeys: options.projectKeys,
+        maxKeys: maxKeys - receiptByKey.size,
+      },
+    );
 
     for (const issueKey of keys) {
       if (receiptByKey.size >= maxKeys) break;
@@ -166,7 +170,9 @@ export async function runSendReceipt(options: RunOptions): Promise<RunSummary> {
   }
 
   if (receiptByKey.size === 0) {
-    log.info('No matching Jira issue keys found for this change; skipping Seldra receipt.');
+    log.info(
+      'No matching Jira issue keys found for this change; skipping Seldra receipt. Include an uppercase Jira key (e.g. PAY-42) in your PR/MR title, branch name, description, or commit message, or pass --issue-key.',
+    );
     return {
       eventType: options.eventType,
       provider,

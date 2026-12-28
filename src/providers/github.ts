@@ -393,6 +393,7 @@ export async function resolveGithubEvidence(options: RunOptions): Promise<Resolv
       eventTsUtc,
       textSources: [
         options.issueKey ?? '',
+        env.GITHUB_REF_NAME ?? '',
         commitDetail.commit?.message ?? '',
       ],
       changedFiles: commitDetail.files?.map((f) => f.filename),

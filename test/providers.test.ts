@@ -658,4 +658,90 @@ describe('GitHub provider (single, batch/tag, monorepo, polling)', () => {
     expect(sentPayloads[0]!.pr_approver_count).toBe(1);
     expect(sentPayloads[0]!.admin_bypass_used).toBe(false);
   });
+
+  it('distinguishes rejected GITLAB_READ_TOKEN (Reporter role / read_api hint) from unset token on HTTP 403', async () => {
+    const warnings: string[] = [];
+    const mockFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url === 'http://localhost:9999/webhook') {
+        return jsonRes({ status: 'accepted' }, 202);
+      }
+      return jsonRes({ message: '403 Forbidden' }, 403);
+    }) as unknown as typeof fetch;
+
+    await runSendReceipt({
+      provider: 'gitlab',
+      webhookUrl: 'http://localhost:9999/webhook',
+      hmacSecret: 'secret-value-at-least-32-chars-long',
+      eventType: 'DEPLOY',
+      environment: 'production',
+      releaseRange: 'single',
+      projectKeys: [],
+      paths: [],
+      ciTestsPassed: 'true',
+      pollChecksSeconds: 0,
+      dryRun: false,
+      env: {
+        CI_API_V4_URL: 'http://gitlab.local/api/v4',
+        CI_PROJECT_ID: '42',
+        CI_PROJECT_PATH: 'acme/service',
+        CI_COMMIT_SHA: 'abc123',
+        CI_COMMIT_MESSAGE: 'CAB-77 deploy',
+        GITLAB_READ_TOKEN: 'glpat-guest-role',
+      },
+      fetchFn: mockFetch,
+      logger: { info: () => {}, warn: (m) => warnings.push(m), error: () => {} },
+    });
+
+    expect(warnings.some((w) => w.includes('Role = Reporter') && w.includes('Guest'))).toBe(true);
+  });
+
+  it('extracts Jira keys from GitHub branch ref on direct pushes and normalizes explicit --issue-key casing', async () => {
+    const sentPayloads: CiReceiptPayload[] = [];
+    const mockFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url === 'http://localhost:9999/webhook') {
+        sentPayloads.push(JSON.parse(String(init?.body ?? '{}')) as CiReceiptPayload);
+        return jsonRes({ status: 'accepted' }, 202);
+      }
+      if (url.includes('/commits/sha-br/pulls')) return jsonRes([]);
+      if (url.includes('/commits/sha-br') && !url.includes('check-runs') && !url.includes('status')) {
+        return jsonRes({
+          sha: 'sha-br',
+          commit: { message: 'minor cleanup without key in subject', author: { email: 'dev@acme.com' } },
+        });
+      }
+      if (url.includes('/check-runs')) return jsonRes({ check_runs: [] });
+      if (url.includes('/status')) return jsonRes({ state: 'pending', total_count: 0 });
+      return jsonRes({}, 404);
+    }) as unknown as typeof fetch;
+
+    const summary = await runSendReceipt({
+      provider: 'github',
+      webhookUrl: 'http://localhost:9999/webhook',
+      hmacSecret: 'secret-value-at-least-32-chars-long',
+      eventType: 'COMMIT',
+      environment: 'staging',
+      releaseRange: 'single',
+      issueKey: 'pay-99',
+      projectKeys: [],
+      paths: [],
+      ciTestsPassed: 'true',
+      pollChecksSeconds: 0,
+      dryRun: false,
+      env: {
+        GITHUB_REPOSITORY: 'acme/app',
+        GITHUB_SHA: 'sha-br',
+        GITHUB_REF_NAME: 'feat/PAY-42-branch-match',
+        GITHUB_TOKEN: 'ghs_test',
+      },
+      fetchFn: mockFetch,
+      sleepFn: async () => {},
+      nowFn: () => new Date('2026-12-28T12:00:00.000Z'),
+      logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+
+    expect(summary.issueKeys).toEqual(['PAY-99', 'PAY-42']);
+    expect(sentPayloads).toHaveLength(2);
+  });
 });

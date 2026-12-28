@@ -656,6 +656,7 @@ async function resolveGithubEvidence(options) {
       eventTsUtc,
       textSources: [
         options.issueKey ?? "",
+        env.GITHUB_REF_NAME ?? "",
         commitDetail.commit?.message ?? ""
       ],
       changedFiles: commitDetail.files?.map((f) => f.filename)
@@ -689,9 +690,15 @@ async function resolveGitlabEvidence(options) {
     if (!res.ok) {
       if ((res.status === 401 || res.status === 403) && !warnedAuth) {
         warnedAuth = true;
-        log.warn(
-          `GitLab API returned HTTP ${res.status} on ${path}. Add a read-only GITLAB_READ_TOKEN (read_api scope) to verify MR approvals and bypasses accurately.`
-        );
+        if (!readToken) {
+          log.warn(
+            `GitLab API returned HTTP ${res.status} on ${path} using CI_JOB_TOKEN (GITLAB_READ_TOKEN is not set in this job). Add GITLAB_READ_TOKEN with read_api scope (and uncheck Protect variable if running on a non-protected branch).`
+          );
+        } else {
+          log.warn(
+            `GitLab API returned HTTP ${res.status} on ${path} with GITLAB_READ_TOKEN. Verify the token has read_api scope, Role = Reporter (not default Guest) for Project Access Tokens, and variable Type = Variable (not File).`
+          );
+        }
       }
       return { ok: false, status: res.status, data: null };
     }
@@ -906,10 +913,14 @@ async function runSendReceipt(options) {
     if (!matchesAnyPath(ev.changedFiles, options.paths)) {
       continue;
     }
-    const keys = extractJiraKeys(ev.textSources, {
-      projectKeys: options.projectKeys,
-      maxKeys: maxKeys - receiptByKey.size
-    });
+    const explicitKeySource = options.issueKey ? options.issueKey.trim().toUpperCase() : "";
+    const keys = extractJiraKeys(
+      explicitKeySource ? [explicitKeySource, ...ev.textSources] : ev.textSources,
+      {
+        projectKeys: options.projectKeys,
+        maxKeys: maxKeys - receiptByKey.size
+      }
+    );
     for (const issueKey of keys) {
       if (receiptByKey.size >= maxKeys) break;
       const candidate = {
@@ -940,7 +951,9 @@ async function runSendReceipt(options) {
     }
   }
   if (receiptByKey.size === 0) {
-    log.info("No matching Jira issue keys found for this change; skipping Seldra receipt.");
+    log.info(
+      "No matching Jira issue keys found for this change; skipping Seldra receipt. Include an uppercase Jira key (e.g. PAY-42) in your PR/MR title, branch name, description, or commit message, or pass --issue-key."
+    );
     return {
       eventType: options.eventType,
       provider,
